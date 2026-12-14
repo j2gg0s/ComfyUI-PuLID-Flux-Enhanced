@@ -511,7 +511,15 @@ class ApplyPulidFlux:
             # Add perceiver attention, variables and current node data (weight, embedding, sigma_start, sigma_end)
             # The pulid_data is stored in Dict by unique node index,
             # so we can chain multiple ApplyPulidFlux nodes!
-            flux_model.pulid_ca = pulid_flux.pulid_ca
+            # Keep pulid_ca out of the Flux module tree: store it in __dict__ instead of
+            # registering it as a submodule. As a submodule, ComfyUI's legacy lowvram
+            # ModelPatcher offloads it to CPU and pins its weights (cudaHostRegister);
+            # pulid_ca[i].to(device) in forward_orig, or pulid_flux.to(device) on the next
+            # apply, then frees that pinned storage while it is still registered, and later
+            # host-to-device copies in the same process fail with
+            # "CUDA error: invalid argument" or read stale data.
+            # pulid_ca stays on the device apply_pulid_flux moved pulid_flux to.
+            flux_model.__dict__["pulid_ca"] = pulid_flux.pulid_ca
             flux_model.pulid_double_interval = pulid_flux.double_interval
             flux_model.pulid_single_interval = pulid_flux.single_interval
             flux_model.pulid_data = {}
